@@ -67,6 +67,7 @@ public class PredictionService {
                 .predictedClass(mlResult.getPredictedClass())
                 .predictedLabel(mlResult.getPredictedLabel())
                 .confidence(mlResult.getConfidence())
+                .classProbabilities(mlResult.getClassProbabilities())
                 .predictionDate(LocalDateTime.now())
                 .imagePath(storedPath)
                 .build();
@@ -75,7 +76,27 @@ public class PredictionService {
             Prediction saved = predictionRepository.save(prediction);
             log.info("Saved {} prediction {} (label={}, confidence={})",
                     analysisType, saved.getId(), saved.getPredictedLabel(), saved.getConfidence());
-            return PredictionResponse.fromEntity(saved);
+            return PredictionResponse.builder()
+                    .id(saved.getId())
+                    .imageName(saved.getImageName())
+                    .analysisType(saved.getAnalysisType())
+                    .predictedClass(saved.getPredictedClass())
+                    .predictedLabel(saved.getPredictedLabel())
+                    .confidence(saved.getConfidence())
+                    .classProbabilities(saved.getClassProbabilities())
+                    .predictionDate(saved.getPredictionDate())
+                    .imagePath(saved.getImagePath())
+                    .gradcamImage(mlResult.getGradcamImage())
+                    .gradcamLayer(mlResult.getGradcamLayer())
+                    .gradcamTargetClass(mlResult.getGradcamTargetClass())
+                    .decision(mlResult.getDecision())
+                    .qualityGoodProb(mlResult.getQualityGoodProb())
+                    .qualityIsGood(mlResult.getQualityIsGood())
+                    .rdrProb(mlResult.getRdrProb())
+                    .rdrPositive(mlResult.getRdrPositive())
+                    .dmeProb(mlResult.getDmeProb())
+                    .dmePositive(mlResult.getDmePositive())
+                    .build();
         } catch (DataAccessException ex) {
             throw new DatabaseOperationException("Failed to save prediction to MongoDB.", ex);
         }

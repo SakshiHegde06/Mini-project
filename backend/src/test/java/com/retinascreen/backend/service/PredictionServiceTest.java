@@ -60,7 +60,15 @@ class PredictionServiceTest {
         when(fileValidationService.validateAndReadBytes(file)).thenReturn(bytes);
         when(fileValidationService.sanitizeFilename("retina.jpg")).thenReturn("retina.jpg");
         when(fastApiClient.predict(bytes, "retina.jpg", "image/jpeg", AnalysisType.DME))
-                .thenReturn(new FastApiPredictionResponse(1, "DME", 0.92));
+                .thenReturn(FastApiPredictionResponse.builder()
+                        .predictedClass(1)
+                        .predictedLabel("DME")
+                        .confidence(0.92)
+                        .classProbabilities(java.util.Map.of("0", 0.08, "1", 0.92))
+                        .gradcamImage("data:image/png;base64,ZmFrZQ==")
+                        .gradcamLayer("features[-1]")
+                        .gradcamTargetClass(1)
+                        .build());
         when(imageStorageService.storeIfEnabled(bytes, "retina.jpg")).thenReturn("./uploads/test.jpg");
         when(predictionRepository.save(any(Prediction.class))).thenAnswer(invocation -> {
             Prediction p = invocation.getArgument(0);
@@ -75,7 +83,11 @@ class PredictionServiceTest {
         assertThat(response.getPredictedClass()).isEqualTo(1);
         assertThat(response.getPredictedLabel()).isEqualTo("DME");
         assertThat(response.getConfidence()).isEqualTo(0.92);
+        assertThat(response.getClassProbabilities()).containsEntry("1", 0.92);
         assertThat(response.getImagePath()).isEqualTo("./uploads/test.jpg");
+        assertThat(response.getGradcamImage()).isEqualTo("data:image/png;base64,ZmFrZQ==");
+        assertThat(response.getGradcamLayer()).isEqualTo("features[-1]");
+        assertThat(response.getGradcamTargetClass()).isEqualTo(1);
     }
 
     @Test
@@ -86,7 +98,11 @@ class PredictionServiceTest {
         when(fileValidationService.validateAndReadBytes(file)).thenReturn(bytes);
         when(fileValidationService.sanitizeFilename("retina.jpg")).thenReturn("retina.jpg");
         when(fastApiClient.predict(eq(bytes), eq("retina.jpg"), eq("image/jpeg"), eq(AnalysisType.DR)))
-                .thenReturn(new FastApiPredictionResponse(0, "No DR", 0.91));
+                .thenReturn(FastApiPredictionResponse.builder()
+                        .predictedClass(0)
+                        .predictedLabel("0")
+                        .confidence(0.91)
+                        .build());
         when(predictionRepository.save(any(Prediction.class)))
                 .thenThrow(new DataAccessResourceFailureException("Mongo down"));
 

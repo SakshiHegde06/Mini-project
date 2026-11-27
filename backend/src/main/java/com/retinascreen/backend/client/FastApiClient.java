@@ -1,7 +1,10 @@
 package com.retinascreen.backend.client;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.retinascreen.backend.config.AppProperties;
 import com.retinascreen.backend.dto.FastApiPredictionResponse;
+import com.retinascreen.backend.exception.InvalidFileException;
 import com.retinascreen.backend.exception.MlServiceUnavailableException;
 import com.retinascreen.backend.model.AnalysisType;
 import lombok.extern.slf4j.Slf4j;
@@ -24,10 +27,16 @@ public class FastApiClient {
 
     private final RestClient fastApiRestClient;
     private final AppProperties appProperties;
+    private final ObjectMapper objectMapper;
 
-    public FastApiClient(RestClient fastApiRestClient, AppProperties appProperties) {
+    public FastApiClient(
+            RestClient fastApiRestClient,
+            AppProperties appProperties,
+            ObjectMapper objectMapper
+    ) {
         this.fastApiRestClient = fastApiRestClient;
         this.appProperties = appProperties;
+        this.objectMapper = objectMapper;
     }
 
     /**
@@ -40,9 +49,12 @@ public class FastApiClient {
             AnalysisType analysisType
     ) {
         AppProperties.FastApi config = appProperties.getFastApi();
-        String endpoint = analysisType == AnalysisType.DME
-                ? config.getDmeEndpoint()
-                : config.getDrEndpoint();
+        String endpoint = switch (analysisType) {
+            case DME -> config.getDmeEndpoint();
+            case DR -> config.getDrEndpoint();
+            case DR_UWF -> config.getDrUwfEndpoint();
+            case DETAILED_PIPELINE -> config.getDetailedPipelineEndpoint();
+        };
 
         MultiValueMap<String, Object> body = buildMultipartBody(
                 imageBytes,
@@ -65,6 +77,12 @@ public class FastApiClient {
             validateMlResponse(response);
             return response;
         } catch (RestClientResponseException ex) {
+            if (ex.getStatusCode().is4xxClientError()) {
+                String validationMessage = extractClientErrorMessage(ex.getResponseBodyAsString());
+                log.warn("FastAPI rejected {} upload ({}): {}",
+                        analysisType, ex.getStatusCode().value(), validationMessage);
+                throw new InvalidFileException(validationMessage);
+            }
             log.error("FastAPI returned HTTP {} from {}: {}",
                     ex.getStatusCode().value(), endpoint, ex.getResponseBodyAsString());
             throw new MlServiceUnavailableException(
@@ -161,5 +179,22 @@ public class FastApiClient {
                     "ML inference service returned an incomplete prediction payload."
             );
         }
+    }
+
+    private String extractClientErrorMessage(String responseBody) {
+        if (responseBody != null && !responseBody.isBlank()) {
+            try {
+                JsonNode root = objectMapper.readTree(responseBody);
+                if (root.hasNonNull("detail") && !root.get("detail").asText().isBlank()) {
+                    return root.get("detail").asText();
+                }
+                if (root.hasNonNull("message") && !root.get("message").asText().isBlank()) {
+                    return root.get("message").asText();
+                }
+            } catch (Exception ignored) {
+                // Fall back to generic invalid image message below
+            }
+        }
+        return "Invalid image for the selected analysis type.";
     }
 }

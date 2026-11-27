@@ -80,9 +80,42 @@ export function drawSampleFundus(
 }
 
 /**
- * Renders a simulated Grad-CAM attention heatmap overlay.
+ * Draws a real Grad-CAM RGBA PNG data URL from the backend onto a square canvas,
+ * aligning its crop region with `drawImageCover` when the source image is non-square.
  */
-export function drawGradCamHeatmap(
+export function drawGradCamDataUrl(
+  ctx: CanvasRenderingContext2D,
+  dataUrl: string,
+  sourceDimensions?: { width: number; height: number } | null,
+  size: number = CANVAS_SIZE,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const camImg = new Image();
+    camImg.onload = () => {
+      ctx.clearRect(0, 0, size, size);
+      if (sourceDimensions && sourceDimensions.width > 0 && sourceDimensions.height > 0) {
+        const ratio = Math.max(size / sourceDimensions.width, size / sourceDimensions.height);
+        const visibleFracW = Math.min(1, size / (sourceDimensions.width * ratio));
+        const visibleFracH = Math.min(1, size / (sourceDimensions.height * ratio));
+        const sx = ((1 - visibleFracW) / 2) * camImg.width;
+        const sy = ((1 - visibleFracH) / 2) * camImg.height;
+        const sw = visibleFracW * camImg.width;
+        const sh = visibleFracH * camImg.height;
+        ctx.drawImage(camImg, sx, sy, sw, sh, 0, 0, size, size);
+      } else {
+        ctx.drawImage(camImg, 0, 0, size, size);
+      }
+      resolve();
+    };
+    camImg.onerror = () => reject(new Error('Failed to decode Grad-CAM heatmap image.'));
+    camImg.src = dataUrl;
+  });
+}
+
+/**
+ * Renders a simulated Grad-CAM overlay (used ONLY in Demo Simulation mode).
+ */
+export function drawSimulatedDemoHeatmap(
   ctx: CanvasRenderingContext2D,
   isReferable: boolean,
   size: number = CANVAS_SIZE,

@@ -22,6 +22,8 @@ public class AppProperties {
         private String baseUrl = "http://localhost:8000";
         private String dmeEndpoint = "/predict/dme";
         private String drEndpoint = "/predict/dr";
+        private String drUwfEndpoint = "/predict/dr-uwf";
+        private String detailedPipelineEndpoint = "/predict/uwf-pipeline";
         private String healthEndpoint = "/health";
         private String fileFieldName = "file";
         private int connectTimeoutMs = 5000;

@@ -6,12 +6,14 @@ import java.util.Locale;
 
 public enum AnalysisType {
     DME,
-    DR;
+    DR,
+    DR_UWF,
+    DETAILED_PIPELINE;
 
     public static AnalysisType fromString(String rawValue) {
         if (rawValue == null || rawValue.isBlank()) {
             throw new InvalidAnalysisTypeException(
-                    "Analysis type is required and must be either 'DME' or 'DR'."
+                    "Analysis type is required and must be 'DME', 'DR', 'DR_UWF', or 'DETAILED_PIPELINE'."
             );
         }
         String normalized = rawValue.trim().toUpperCase(Locale.ROOT);
@@ -21,7 +23,7 @@ public enum AnalysisType {
             }
         }
         throw new InvalidAnalysisTypeException(
-                "Invalid analysisType '" + rawValue + "'. Supported values are: DME, DR."
+                "Invalid analysisType '" + rawValue + "'. Supported values are: DME, DR, DR_UWF, DETAILED_PIPELINE."
         );
     }
 }

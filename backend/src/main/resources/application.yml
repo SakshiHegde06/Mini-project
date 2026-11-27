@@ -18,6 +18,8 @@ app:
     base-url: ${FASTAPI_BASE_URL:http://localhost:8000}
     dme-endpoint: ${FASTAPI_DME_ENDPOINT:/predict/dme}
     dr-endpoint: ${FASTAPI_DR_ENDPOINT:/predict/dr}
+    dr-uwf-endpoint: ${FASTAPI_DR_UWF_ENDPOINT:/predict/dr-uwf}
+    detailed-pipeline-endpoint: ${FASTAPI_DETAILED_PIPELINE_ENDPOINT:/predict/uwf-pipeline}
     health-endpoint: ${FASTAPI_HEALTH_ENDPOINT:/health}
     file-field-name: ${FASTAPI_FILE_FIELD:file}
     connect-timeout-ms: ${FASTAPI_CONNECT_TIMEOUT_MS:5000}

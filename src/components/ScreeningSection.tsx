@@ -17,9 +17,10 @@ import type {
 } from '../types/screening';
 import {
   CANVAS_SIZE,
-  drawGradCamHeatmap,
+  drawGradCamDataUrl,
   drawImageCover,
   drawSampleFundus,
+  drawSimulatedDemoHeatmap,
 } from '../utils/fundusCanvas';
 
 interface MetricCardProps {
@@ -54,6 +55,54 @@ function MetricCard({ title, metric, animateBars }: MetricCardProps) {
   );
 }
 
+function formatPercent(value: number): string {
+  return `${(value * 100).toFixed(1)}%`;
+}
+
+function formatClassDisplay(
+  analysisType: BackendAnalysisType,
+  predictedClass: number,
+  predictedLabel: string,
+): { title: string; classMeta: string } {
+  const isNumericOnly = predictedLabel.trim() === String(predictedClass);
+  const title = isNumericOnly
+    ? `${analysisType} Class ${predictedClass}`
+    : predictedLabel;
+  return {
+    title,
+    classMeta: `Numeric class: ${predictedClass}`,
+  };
+}
+
+function formatProbabilityClassName(
+  analysisType: BackendAnalysisType,
+  classKey: string,
+): string {
+  if (analysisType === 'DME') {
+    if (classKey === '0') return 'Normal';
+    if (classKey === '1') return 'DME';
+  }
+  if (analysisType === 'DR_UWF') {
+    const uwfLabels: Record<string, string> = {
+      '0': 'No apparent retinopathy',
+      '1': 'Mild NPDR',
+      '2': 'Moderate NPDR',
+      '3': 'Severe NPDR',
+      '4': 'PDR',
+    };
+    if (classKey in uwfLabels) return uwfLabels[classKey];
+  }
+  if (analysisType === 'DETAILED_PIPELINE') {
+    const pipelineLabels: Record<string, string> = {
+      '0': 'Normal (Good quality)',
+      '1': 'Refer to specialist',
+      '2': 'Retake image (Bad quality)',
+    };
+    if (classKey in pipelineLabels) return pipelineLabels[classKey];
+  }
+  return `Class ${classKey}`;
+}
+
 function canvasToPngFile(canvas: HTMLCanvasElement, filename: string): Promise<File> {
   return new Promise((resolve, reject) => {
     canvas.toBlob((blob) => {
@@ -80,6 +129,7 @@ export function ScreeningSection() {
 
   const [imageLoaded, setImageLoaded] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [sourceDims, setSourceDims] = useState<{ width: number; height: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [activeStep, setActiveStep] = useState<number>(-1);
@@ -148,9 +198,16 @@ export function ScreeningSection() {
         origCtx.drawImage(sourceCanvas, 0, 0);
         baseCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
         baseCtx.drawImage(sourceCanvas, 0, 0);
-        const isPositive =
-          liveResult !== null ? liveResult.predictedClass !== 0 : displayedOutcome === 'refer';
-        drawGradCamHeatmap(heatCtx, isPositive);
+
+        if (liveResult !== null) {
+          if (liveResult.gradcamImage) {
+            void drawGradCamDataUrl(heatCtx, liveResult.gradcamImage, sourceDims);
+          } else {
+            heatCtx.clearRect(0, 0, CANVAS_SIZE, CANVAS_SIZE);
+          }
+        } else if (displayedOutcome !== null) {
+          drawSimulatedDemoHeatmap(heatCtx, displayedOutcome === 'refer');
+        }
       }
     }
 
@@ -160,11 +217,15 @@ export function ScreeningSection() {
     resultsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
     return () => window.cancelAnimationFrame(frameId);
-  }, [displayedOutcome, liveResult, hasResult]);
+  }, [displayedOutcome, liveResult, hasResult, sourceDims]);
 
-  const markImageReady = (file: File | null) => {
+  const markImageReady = (
+    file: File | null,
+    dims: { width: number; height: number } | null = null,
+  ) => {
     setImageLoaded(true);
     setSelectedFile(file);
+    setSourceDims(dims);
     setDisplayedOutcome(null);
     setLiveResult(null);
     setApiError(null);
@@ -180,7 +241,7 @@ export function ScreeningSection() {
         const ctx = stageCanvasRef.current?.getContext('2d');
         if (!ctx) return;
         drawImageCover(ctx, img);
-        markImageReady(file);
+        markImageReady(file, { width: img.naturalWidth, height: img.naturalHeight });
       };
       if (typeof reader.result === 'string') {
         img.src = reader.result;
@@ -195,11 +256,12 @@ export function ScreeningSection() {
     const ctx = canvas?.getContext('2d');
     if (!canvas || !ctx) return;
     drawSampleFundus(ctx);
+    const sampleDims = { width: CANVAS_SIZE, height: CANVAS_SIZE };
     try {
       const sampleFile = await canvasToPngFile(canvas, 'sample-fundus.png');
-      markImageReady(sampleFile);
+      markImageReady(sampleFile, sampleDims);
     } catch {
-      markImageReady(null);
+      markImageReady(null, sampleDims);
     }
   };
 
@@ -332,7 +394,11 @@ export function ScreeningSection() {
   const currentResult = displayedOutcome ? DEMO_RESULTS[displayedOutcome] : null;
   const currentBanner = displayedOutcome ? OUTCOME_COPY[displayedOutcome] : null;
   const liveBannerKind: OutcomeKind =
-    liveResult && liveResult.predictedClass !== 0 ? 'refer' : 'clear';
+    liveResult?.decision === 'Retake image'
+      ? 'retake'
+      : liveResult && liveResult.predictedClass !== 0
+        ? 'refer'
+        : 'clear';
 
   return (
     <section id="try" ref={sectionRef}>
@@ -475,7 +541,27 @@ export function ScreeningSection() {
                         checked={analysisType === 'DR'}
                         onChange={() => setAnalysisType('DR')}
                       />
-                      <span>Retinopathy (DR)</span>
+                      <span>Fundus (DR)</span>
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="analysisType"
+                        value="DR_UWF"
+                        checked={analysisType === 'DR_UWF'}
+                        onChange={() => setAnalysisType('DR_UWF')}
+                      />
+                      <span>UWF (DR_UWF)</span>
+                    </label>
+                    <label>
+                      <input
+                        type="radio"
+                        name="analysisType"
+                        value="DETAILED_PIPELINE"
+                        checked={analysisType === 'DETAILED_PIPELINE'}
+                        onChange={() => setAnalysisType('DETAILED_PIPELINE')}
+                      />
+                      <span>3-Task Pipeline</span>
                     </label>
                   </div>
                 </fieldset>
@@ -523,47 +609,135 @@ export function ScreeningSection() {
             className={`results${hasResult ? ' show' : ''}`}
             aria-live="polite"
           >
-            {liveResult && (
-              <>
-                <div className={`banner ${liveBannerKind}`}>
-                  <h2>
-                    {liveResult.analysisType} Result: {liveResult.predictedLabel}
-                  </h2>
-                  <p>
-                    Saved prediction #{liveResult.id} for {liveResult.imageName} (Class{' '}
-                    {liveResult.predictedClass}, Confidence{' '}
-                    {Math.round(liveResult.confidence * 100)}%).
-                  </p>
-                </div>
+            {liveResult && (() => {
+              const display = formatClassDisplay(
+                liveResult.analysisType,
+                liveResult.predictedClass,
+                liveResult.predictedLabel,
+              );
+              const probabilityEntries = liveResult.classProbabilities
+                ? Object.entries(liveResult.classProbabilities).sort(
+                    ([a], [b]) => Number(a) - Number(b),
+                  )
+                : [];
 
-                <div className="res">
-                  <MetricCard
-                    title="Analysis type"
-                    metric={[
-                      liveResult.analysisType === 'DME'
-                        ? 'Diabetic Macular Edema'
-                        : 'Diabetic Retinopathy',
-                      1,
-                    ]}
-                    animateBars={animateBars}
-                  />
-                  <MetricCard
-                    title="Model prediction"
-                    metric={[liveResult.predictedLabel, liveResult.confidence]}
-                    animateBars={animateBars}
-                  />
-                  <div className="card">
-                    <div className="k">Record ID</div>
-                    <div className="v" style={{ fontSize: '18px', wordBreak: 'break-all' }}>
-                      {liveResult.id}
-                    </div>
-                    <div className="c">
-                      Recorded {new Date(liveResult.predictionDate).toLocaleString()}
-                    </div>
+              return (
+                <>
+                  <div className={`banner ${liveBannerKind}`}>
+                    <h2>
+                      {liveResult.analysisType} Prediction: {display.title}
+                    </h2>
+                    <p>
+                      {display.classMeta} · Confidence {formatPercent(liveResult.confidence)} ·
+                      Image: {liveResult.imageName}
+                    </p>
                   </div>
-                </div>
-              </>
-            )}
+
+                  <div className="res">
+                    {liveResult.decision ? (
+                      <>
+                        <MetricCard
+                          title="Task 1: Image quality"
+                          metric={[
+                            liveResult.qualityIsGood ? 'Good quality' : 'Bad quality',
+                            liveResult.qualityIsGood
+                              ? (liveResult.qualityGoodProb ?? 0.5)
+                              : 1 - (liveResult.qualityGoodProb ?? 0.5),
+                          ]}
+                          animateBars={animateBars}
+                        />
+                        <MetricCard
+                          title="Task 2: Referable DR"
+                          metric={
+                            liveResult.rdrProb !== null && liveResult.rdrProb !== undefined
+                              ? [
+                                  liveResult.rdrPositive ? 'Referable DR' : 'Non-referable',
+                                  liveResult.rdrPositive
+                                    ? liveResult.rdrProb
+                                    : 1 - liveResult.rdrProb,
+                                ]
+                              : null
+                          }
+                          animateBars={animateBars}
+                        />
+                        <MetricCard
+                          title="Task 3: Macular edema"
+                          metric={
+                            liveResult.dmeProb !== null && liveResult.dmeProb !== undefined
+                              ? [
+                                  liveResult.dmePositive ? 'DME present' : 'No DME',
+                                  liveResult.dmePositive
+                                    ? liveResult.dmeProb
+                                    : 1 - liveResult.dmeProb,
+                                ]
+                              : null
+                          }
+                          animateBars={animateBars}
+                        />
+                      </>
+                    ) : (
+                      <>
+                        <div className="card">
+                          <div className="k">Predicted outcome</div>
+                          <div className="v">{display.title}</div>
+                          <div className="c">
+                            {display.classMeta} ({liveResult.analysisType})
+                          </div>
+                        </div>
+                        <MetricCard
+                          title="Prediction confidence"
+                          metric={[formatPercent(liveResult.confidence), liveResult.confidence]}
+                          animateBars={animateBars}
+                        />
+                        <div className="card">
+                          <div className="k">Saved record</div>
+                          <div className="v" style={{ fontSize: '18px', wordBreak: 'break-all' }}>
+                            {liveResult.id}
+                          </div>
+                          <div className="c">
+                            {new Date(liveResult.predictionDate).toLocaleString()}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+
+                  {probabilityEntries.length > 0 && (
+                    <div className="card" style={{ marginTop: '20px' }}>
+                      <h2>Class probabilities ({liveResult.analysisType})</h2>
+                      <div className="prob-list">
+                        {probabilityEntries.map(([classKey, prob]) => {
+                          const isPredicted = Number(classKey) === liveResult.predictedClass;
+                          const label = formatProbabilityClassName(
+                            liveResult.analysisType,
+                            classKey,
+                          );
+                          return (
+                            <div
+                              key={classKey}
+                              className={`prob-row${isPredicted ? ' active' : ''}`}
+                            >
+                              <div className="prob-name">
+                                {label}
+                                {label !== `Class ${classKey}` && <small>(Class {classKey})</small>}
+                              </div>
+                              <div className="bar">
+                                <i
+                                  style={{
+                                    width: animateBars ? `${Math.max(0, Math.min(100, prob * 100))}%` : '0%',
+                                  }}
+                                />
+                              </div>
+                              <div className="prob-pct">{formatPercent(prob)}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
+              );
+            })()}
 
             {displayedOutcome && currentBanner && currentResult && (
               <>
@@ -592,9 +766,21 @@ export function ScreeningSection() {
               </>
             )}
 
-            {((displayedOutcome && displayedOutcome !== 'retake') || liveResult !== null) && (
+            {((displayedOutcome && displayedOutcome !== 'retake') ||
+              (liveResult !== null && liveResult.decision !== 'Retake image')) && (
               <div className="card" style={{ marginTop: '20px' }}>
                 <h2>Where the model looked</h2>
+                {liveResult ? (
+                  <p className="sec-p" style={{ marginTop: '-8px', marginBottom: '16px', fontSize: '14px' }}>
+                    {liveResult.gradcamImage
+                      ? `Grad-CAM (${liveResult.gradcamLayer ?? 'features[-1]'}) for ${liveResult.analysisType} predicted class ${liveResult.gradcamTargetClass ?? liveResult.predictedClass} (${liveResult.predictedLabel}).`
+                      : 'Grad-CAM heatmap was not returned for this prediction.'}
+                  </p>
+                ) : (
+                  <p className="sec-p" style={{ marginTop: '-8px', marginBottom: '16px', fontSize: '14px' }}>
+                    Simulated demo overlay (switch to Live Backend for real PyTorch Grad-CAM).
+                  </p>
+                )}
                 <div className="pair">
                   <figure>
                     <div className="disc">
@@ -633,6 +819,7 @@ export function ScreeningSection() {
                     value={heatmapOpacity}
                     onChange={(event) => setHeatmapOpacity(Number(event.target.value))}
                   />
+                  <span>{heatmapOpacity}%</span>
                 </div>
                 <div className="legend">
                   Low
@@ -679,21 +866,32 @@ export function ScreeningSection() {
                     <tr>
                       <th>Image</th>
                       <th>Type</th>
-                      <th>Prediction</th>
+                      <th>Predicted Label</th>
+                      <th>Class</th>
                       <th>Confidence</th>
                       <th>Date</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {history.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.imageName}</td>
-                        <td>{item.analysisType}</td>
-                        <td>{item.predictedLabel}</td>
-                        <td>{Math.round(item.confidence * 100)}%</td>
-                        <td>{new Date(item.predictionDate).toLocaleString()}</td>
-                      </tr>
-                    ))}
+                    {history.map((item) => {
+                      const display = formatClassDisplay(
+                        item.analysisType,
+                        item.predictedClass,
+                        item.predictedLabel,
+                      );
+                      return (
+                        <tr key={item.id}>
+                          <td>{item.imageName}</td>
+                          <td>{item.analysisType}</td>
+                          <td>{display.title}</td>
+                          <td>
+                            <span className="pill-class">{item.predictedClass}</span>
+                          </td>
+                          <td>{formatPercent(item.confidence)}</td>
+                          <td>{new Date(item.predictionDate).toLocaleString()}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

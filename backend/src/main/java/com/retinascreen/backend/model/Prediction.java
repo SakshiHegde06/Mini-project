@@ -10,6 +10,7 @@ import org.springframework.data.mongodb.core.index.Indexed;
 import org.springframework.data.mongodb.core.mapping.Document;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Getter
 @Setter
@@ -32,6 +33,8 @@ public class Prediction {
     private String predictedLabel;
 
     private Double confidence;
+
+    private Map<String, Double> classProbabilities;
 
     @Indexed
     private LocalDateTime predictionDate;

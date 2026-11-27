@@ -10,6 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
+import java.util.Map;
 
 @Getter
 @Builder
@@ -24,11 +25,22 @@ public class PredictionResponse {
     private Integer predictedClass;
     private String predictedLabel;
     private Double confidence;
+    private Map<String, Double> classProbabilities;
 
     @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss")
     private LocalDateTime predictionDate;
 
     private String imagePath;
+    private String gradcamImage;
+    private String gradcamLayer;
+    private Integer gradcamTargetClass;
+    private String decision;
+    private Double qualityGoodProb;
+    private Boolean qualityIsGood;
+    private Double rdrProb;
+    private Boolean rdrPositive;
+    private Double dmeProb;
+    private Boolean dmePositive;
 
     public static PredictionResponse fromEntity(Prediction prediction) {
         return PredictionResponse.builder()
@@ -38,6 +50,7 @@ public class PredictionResponse {
                 .predictedClass(prediction.getPredictedClass())
                 .predictedLabel(prediction.getPredictedLabel())
                 .confidence(prediction.getConfidence())
+                .classProbabilities(prediction.getClassProbabilities())
                 .predictionDate(prediction.getPredictionDate())
                 .imagePath(prediction.getImagePath())
                 .build();

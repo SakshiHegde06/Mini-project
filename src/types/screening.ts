@@ -1,6 +1,6 @@
 export type OutcomeKind = 'refer' | 'clear' | 'retake';
 
-export type BackendAnalysisType = 'DME' | 'DR';
+export type BackendAnalysisType = 'DME' | 'DR' | 'DR_UWF' | 'DETAILED_PIPELINE';
 
 export type ScreeningMode = 'live' | 'demo';
 
@@ -36,8 +36,19 @@ export interface BackendPrediction {
   predictedClass: number;
   predictedLabel: string;
   confidence: number;
+  classProbabilities?: Record<string, number>;
   predictionDate: string;
   imagePath?: string;
+  gradcamImage?: string;
+  gradcamLayer?: string;
+  gradcamTargetClass?: number;
+  decision?: 'Retake image' | 'Refer to specialist' | 'Normal';
+  qualityGoodProb?: number;
+  qualityIsGood?: boolean;
+  rdrProb?: number | null;
+  rdrPositive?: boolean | null;
+  dmeProb?: number | null;
+  dmePositive?: boolean | null;
 }
 
 export interface PagedPredictionData {

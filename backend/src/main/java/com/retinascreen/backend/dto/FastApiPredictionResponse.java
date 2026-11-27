@@ -8,6 +8,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Map;
+
 /**
  * Expected ML inference payload returned by the Python FastAPI service.
  * Accepts common snake_case and camelCase field names without inventing defaults.
@@ -28,4 +30,36 @@ public class FastApiPredictionResponse {
 
     @JsonAlias({"confidence_score", "score", "probability"})
     private Double confidence;
+
+    @JsonAlias({"class_probabilities", "probabilities"})
+    private Map<String, Double> classProbabilities;
+
+    @JsonAlias({"gradcam_image"})
+    private String gradcamImage;
+
+    @JsonAlias({"gradcam_layer"})
+    private String gradcamLayer;
+
+    @JsonAlias({"gradcam_target_class"})
+    private Integer gradcamTargetClass;
+
+    private String decision;
+
+    @JsonAlias({"quality_good_prob"})
+    private Double qualityGoodProb;
+
+    @JsonAlias({"quality_is_good"})
+    private Boolean qualityIsGood;
+
+    @JsonAlias({"rdr_prob"})
+    private Double rdrProb;
+
+    @JsonAlias({"rdr_positive"})
+    private Boolean rdrPositive;
+
+    @JsonAlias({"dme_prob"})
+    private Double dmeProb;
+
+    @JsonAlias({"dme_positive"})
+    private Boolean dmePositive;
 }

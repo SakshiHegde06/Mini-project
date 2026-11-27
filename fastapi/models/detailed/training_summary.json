@@ -1,0 +1,32 @@
+{
+  "device": "cpu",
+  "task1_quality": {
+    "val_accuracy": 0.712,
+    "val_auroc": 0.821328648578307
+  },
+  "task2_rdr": {
+    "top3_folds": [
+      {
+        "fold": 5,
+        "val_auroc": 0.8776041666666666
+      },
+      {
+        "fold": 1,
+        "val_auroc": 0.843989769820972
+      },
+      {
+        "fold": 2,
+        "val_auroc": 0.8409090909090909
+      }
+    ],
+    "test_accuracy": 0.82,
+    "test_auroc": 0.8183333333333334,
+    "test_f1": 0.7272727272727273
+  },
+  "task3_dme": {
+    "dataset": "archive (9)/EYE FUNDUS.csv (standard color fundus DME; no UWF DME dataset on disk)",
+    "val_accuracy": 0.875,
+    "val_auroc": 0.9393939393939394,
+    "val_f1": 0.9142857142857143
+  }
+}

@@ -802,6 +802,47 @@ legend {
   font-size: 13px;
 }
 
+.prob-list {
+  display: grid;
+  gap: 12px;
+}
+
+.prob-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 2fr auto;
+  align-items: center;
+  gap: 14px;
+  font-size: 15px;
+}
+
+.prob-row.active .prob-name {
+  font-weight: 700;
+  color: var(--teal);
+}
+
+.prob-name small {
+  color: var(--mute);
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.prob-pct {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  min-width: 54px;
+  text-align: right;
+}
+
+.pill-class {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--track);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+
 footer {
   background: var(--night);
   color: #93A7AE;
