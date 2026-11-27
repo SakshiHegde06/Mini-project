@@ -1,0 +1,20 @@
+# Dependencies & build outputs (Frontend)
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Environment files (keep templates)
+.env
+.env.*
+!.env.example
+backend/.env
+
+# Maven / Spring Boot build & runtime uploads (Backend)
+backend/target/
+backend/uploads/
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

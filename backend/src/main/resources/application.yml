@@ -1,0 +1,41 @@
+server:
+  port: ${SERVER_PORT:8080}
+
+spring:
+  application:
+    name: retinascreen-backend
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/retinascreen}
+  servlet:
+    multipart:
+      enabled: true
+      max-file-size: ${MAX_FILE_SIZE:10MB}
+      max-request-size: ${MAX_REQUEST_SIZE:12MB}
+
+app:
+  fastapi:
+    base-url: ${FASTAPI_BASE_URL:http://localhost:8000}
+    dme-endpoint: ${FASTAPI_DME_ENDPOINT:/predict/dme}
+    dr-endpoint: ${FASTAPI_DR_ENDPOINT:/predict/dr}
+    health-endpoint: ${FASTAPI_HEALTH_ENDPOINT:/health}
+    file-field-name: ${FASTAPI_FILE_FIELD:file}
+    connect-timeout-ms: ${FASTAPI_CONNECT_TIMEOUT_MS:5000}
+    read-timeout-ms: ${FASTAPI_READ_TIMEOUT_MS:30000}
+  upload:
+    save-to-disk: ${UPLOAD_SAVE_TO_DISK:true}
+    dir: ${UPLOAD_DIR:./uploads}
+    max-file-size-bytes: ${UPLOAD_MAX_BYTES:10485760}
+    allowed-content-types:
+      - image/jpeg
+      - image/jpg
+      - image/png
+      - image/webp
+  cors:
+    allowed-origins:
+      - ${CORS_ORIGIN_1:http://localhost:5173}
+      - ${CORS_ORIGIN_2:http://127.0.0.1:5173}
+
+logging:
+  level:
+    com.retinascreen.backend: INFO
