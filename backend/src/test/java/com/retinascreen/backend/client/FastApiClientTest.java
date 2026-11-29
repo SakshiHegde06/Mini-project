@@ -112,7 +112,7 @@ class FastApiClientTest {
         mockServer.expect(requestTo("http://localhost:8000/predict/uwf-pipeline"))
                 .andExpect(method(HttpMethod.POST))
                 .andRespond(withSuccess(
-                        "{\"predicted_class\":1,\"predicted_label\":\"Refer to specialist (Referable DR)\",\"confidence\":0.84,\"decision\":\"Refer to specialist\",\"quality_good_prob\":0.91,\"quality_is_good\":true,\"rdr_prob\":0.84,\"rdr_positive\":true,\"dme_prob\":0.21,\"dme_positive\":false}",
+                        "{\"predicted_class\":1,\"predicted_label\":\"Refer to specialist (DR Positive - Class 2 (Moderate NPDR))\",\"confidence\":0.84,\"decision\":\"Refer to specialist\",\"quality_good_prob\":0.91,\"quality_is_good\":true,\"rdr_prob\":0.84,\"rdr_positive\":true,\"dr_positive\":true,\"dr_class\":2,\"dr_class_label\":\"Moderate NPDR\",\"dr_severity\":\"Moderate (Referable)\",\"dr_staging_source\":\"DR_UWF\",\"dme_prob\":0.21,\"dme_positive\":false}",
                         MediaType.APPLICATION_JSON
                 ));
 
@@ -126,6 +126,11 @@ class FastApiClientTest {
         assertThat(result.getDecision()).isEqualTo("Refer to specialist");
         assertThat(result.getQualityIsGood()).isTrue();
         assertThat(result.getRdrPositive()).isTrue();
+        assertThat(result.getDrPositive()).isTrue();
+        assertThat(result.getDrClass()).isEqualTo(2);
+        assertThat(result.getDrClassLabel()).isEqualTo("Moderate NPDR");
+        assertThat(result.getDrSeverity()).isEqualTo("Moderate (Referable)");
+        assertThat(result.getDrStagingSource()).isEqualTo("DR_UWF");
         assertThat(result.getDmePositive()).isFalse();
         mockServer.verify();
     }

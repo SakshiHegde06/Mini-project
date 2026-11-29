@@ -47,6 +47,12 @@ export interface BackendPrediction {
   qualityIsGood?: boolean;
   rdrProb?: number | null;
   rdrPositive?: boolean | null;
+  drPositive?: boolean | null;
+  drClass?: number | null;
+  drClassLabel?: string | null;
+  drSeverity?: string | null;
+  drSeverityProbabilities?: Record<string, number> | null;
+  drStagingSource?: string | null;
   dmeProb?: number | null;
   dmePositive?: boolean | null;
 }

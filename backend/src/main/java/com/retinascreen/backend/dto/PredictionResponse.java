@@ -39,6 +39,12 @@ public class PredictionResponse {
     private Boolean qualityIsGood;
     private Double rdrProb;
     private Boolean rdrPositive;
+    private Boolean drPositive;
+    private Integer drClass;
+    private String drClassLabel;
+    private String drSeverity;
+    private Map<String, Double> drSeverityProbabilities;
+    private String drStagingSource;
     private Double dmeProb;
     private Boolean dmePositive;
 
@@ -53,6 +59,19 @@ public class PredictionResponse {
                 .classProbabilities(prediction.getClassProbabilities())
                 .predictionDate(prediction.getPredictionDate())
                 .imagePath(prediction.getImagePath())
+                .decision(prediction.getDecision())
+                .qualityGoodProb(prediction.getQualityGoodProb())
+                .qualityIsGood(prediction.getQualityIsGood())
+                .rdrProb(prediction.getRdrProb())
+                .rdrPositive(prediction.getRdrPositive())
+                .drPositive(prediction.getDrPositive())
+                .drClass(prediction.getDrClass())
+                .drClassLabel(prediction.getDrClassLabel())
+                .drSeverity(prediction.getDrSeverity())
+                .drSeverityProbabilities(prediction.getDrSeverityProbabilities())
+                .drStagingSource(prediction.getDrStagingSource())
+                .dmeProb(prediction.getDmeProb())
+                .dmePositive(prediction.getDmePositive())
                 .build();
     }
 }

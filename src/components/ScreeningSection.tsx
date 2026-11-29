@@ -74,6 +74,14 @@ function formatClassDisplay(
   };
 }
 
+const DR_SEVERITY_STAGES: Record<string, { label: string; severity: string }> = {
+  '0': { label: 'No apparent DR', severity: 'None (Normal)' },
+  '1': { label: 'Mild NPDR', severity: 'Mild (Non-referable)' },
+  '2': { label: 'Moderate NPDR', severity: 'Moderate (Referable)' },
+  '3': { label: 'Severe NPDR', severity: 'Severe (Referable)' },
+  '4': { label: 'PDR', severity: 'Proliferative / Critical (Referable)' },
+};
+
 function formatProbabilityClassName(
   analysisType: BackendAnalysisType,
   classKey: string,
@@ -82,15 +90,8 @@ function formatProbabilityClassName(
     if (classKey === '0') return 'Normal';
     if (classKey === '1') return 'DME';
   }
-  if (analysisType === 'DR_UWF') {
-    const uwfLabels: Record<string, string> = {
-      '0': 'No apparent retinopathy',
-      '1': 'Mild NPDR',
-      '2': 'Moderate NPDR',
-      '3': 'Severe NPDR',
-      '4': 'PDR',
-    };
-    if (classKey in uwfLabels) return uwfLabels[classKey];
+  if (analysisType === 'DR_UWF' || analysisType === 'DR') {
+    if (classKey in DR_SEVERITY_STAGES) return DR_SEVERITY_STAGES[classKey].label;
   }
   if (analysisType === 'DETAILED_PIPELINE') {
     const pipelineLabels: Record<string, string> = {
@@ -135,7 +136,7 @@ export function ScreeningSection() {
   const [activeStep, setActiveStep] = useState<number>(-1);
 
   const [mode, setMode] = useState<ScreeningMode>('live');
-  const [analysisType, setAnalysisType] = useState<BackendAnalysisType>('DME');
+  const [analysisType, setAnalysisType] = useState<BackendAnalysisType>('DETAILED_PIPELINE');
   const [selectedOutcome, setSelectedOutcome] = useState<OutcomeKind>('refer');
 
   const [displayedOutcome, setDisplayedOutcome] = useState<OutcomeKind | null>(null);
@@ -419,9 +420,9 @@ export function ScreeningSection() {
               <path d="M12 4v14M6 12l6 6 6-6" />
             </svg>
             <div>
-              <h2 className="sec-h">Add a UWF fundus image</h2>
+              <h2 className="sec-h">Add a retinal fundus image</h2>
               <p className="sec-p" style={{ marginTop: '4px' }}>
-                Drop the photo in the circle, choose DME or DR screening, then analyse it.
+                Drop the photo in the circle to run the 3-Task Pipeline (Quality, Referable DR, and DME).
               </p>
             </div>
           </div>
@@ -521,38 +522,8 @@ export function ScreeningSection() {
 
               {mode === 'live' ? (
                 <fieldset>
-                  <legend>Analysis type</legend>
+                  <legend>Analysis pipeline</legend>
                   <div className="seg">
-                    <label>
-                      <input
-                        type="radio"
-                        name="analysisType"
-                        value="DME"
-                        checked={analysisType === 'DME'}
-                        onChange={() => setAnalysisType('DME')}
-                      />
-                      <span>Macular Edema (DME)</span>
-                    </label>
-                    <label>
-                      <input
-                        type="radio"
-                        name="analysisType"
-                        value="DR"
-                        checked={analysisType === 'DR'}
-                        onChange={() => setAnalysisType('DR')}
-                      />
-                      <span>Fundus (DR)</span>
-                    </label>
-                    <label>
-                      <input
-                        type="radio"
-                        name="analysisType"
-                        value="DR_UWF"
-                        checked={analysisType === 'DR_UWF'}
-                        onChange={() => setAnalysisType('DR_UWF')}
-                      />
-                      <span>UWF (DR_UWF)</span>
-                    </label>
                     <label>
                       <input
                         type="radio"
@@ -561,7 +532,7 @@ export function ScreeningSection() {
                         checked={analysisType === 'DETAILED_PIPELINE'}
                         onChange={() => setAnalysisType('DETAILED_PIPELINE')}
                       />
-                      <span>3-Task Pipeline</span>
+                      <span>3-Task Pipeline (Quality + DR + DME)</span>
                     </label>
                   </div>
                 </fieldset>
@@ -621,59 +592,148 @@ export function ScreeningSection() {
                   )
                 : [];
 
+              const severityEntries = liveResult.drSeverityProbabilities
+                ? Object.entries(liveResult.drSeverityProbabilities).sort(
+                    ([a], [b]) => Number(a) - Number(b),
+                  )
+                : [];
+              const drIsPositive = liveResult.drPositive ?? liveResult.rdrPositive ?? false;
+              const drConf =
+                liveResult.rdrProb !== null && liveResult.rdrProb !== undefined
+                  ? liveResult.rdrPositive
+                    ? liveResult.rdrProb
+                    : 1 - liveResult.rdrProb
+                  : null;
+              const dmeConf =
+                liveResult.dmeProb !== null && liveResult.dmeProb !== undefined
+                  ? liveResult.dmePositive
+                    ? liveResult.dmeProb
+                    : 1 - liveResult.dmeProb
+                  : null;
+              const qualityPct = Math.round(
+                (liveResult.qualityIsGood
+                  ? (liveResult.qualityGoodProb ?? 0.5)
+                  : 1 - (liveResult.qualityGoodProb ?? 0.5)) * 100,
+              );
+
               return (
                 <>
                   <div className={`banner ${liveBannerKind}`}>
                     <h2>
-                      {liveResult.analysisType} Prediction: {display.title}
+                      {liveResult.decision ? liveResult.decision : `${liveResult.analysisType} Prediction: ${display.title}`}
                     </h2>
                     <p>
-                      {display.classMeta} · Confidence {formatPercent(liveResult.confidence)} ·
-                      Image: {liveResult.imageName}
+                      {liveResult.decision
+                        ? liveResult.qualityIsGood
+                          ? `DR: ${drIsPositive ? `Positive (Class ${liveResult.drClass ?? '-'} — ${liveResult.drClassLabel ?? 'Referable DR'}, Severity: ${liveResult.drSeverity ?? 'Referable'})` : 'Negative (Class 0 — No apparent DR)'} · DME: ${liveResult.dmePositive ? 'Positive' : 'Negative'} · Image: ${liveResult.imageName}`
+                          : `Bad image quality (${qualityPct}% confidence) — Please upload a clearer retinal image · Image: ${liveResult.imageName}`
+                        : `${display.classMeta} · Confidence ${formatPercent(liveResult.confidence)} · Image: ${liveResult.imageName}`}
                     </p>
                   </div>
 
                   <div className="res">
                     {liveResult.decision ? (
                       <>
-                        <MetricCard
-                          title="Task 1: Image quality"
-                          metric={[
-                            liveResult.qualityIsGood ? 'Good quality' : 'Bad quality',
-                            liveResult.qualityIsGood
-                              ? (liveResult.qualityGoodProb ?? 0.5)
-                              : 1 - (liveResult.qualityGoodProb ?? 0.5),
-                          ]}
-                          animateBars={animateBars}
-                        />
-                        <MetricCard
-                          title="Task 2: Referable DR"
-                          metric={
-                            liveResult.rdrProb !== null && liveResult.rdrProb !== undefined
-                              ? [
-                                  liveResult.rdrPositive ? 'Referable DR' : 'Non-referable',
-                                  liveResult.rdrPositive
-                                    ? liveResult.rdrProb
-                                    : 1 - liveResult.rdrProb,
-                                ]
-                              : null
-                          }
-                          animateBars={animateBars}
-                        />
-                        <MetricCard
-                          title="Task 3: Macular edema"
-                          metric={
-                            liveResult.dmeProb !== null && liveResult.dmeProb !== undefined
-                              ? [
-                                  liveResult.dmePositive ? 'DME present' : 'No DME',
-                                  liveResult.dmePositive
-                                    ? liveResult.dmeProb
-                                    : 1 - liveResult.dmeProb,
-                                ]
-                              : null
-                          }
-                          animateBars={animateBars}
-                        />
+                        <div className="card">
+                          <div className="card-top">
+                            <div className="k">Task 1: Image quality</div>
+                            <span className={`status-pill ${liveResult.qualityIsGood ? 'neg' : 'warn'}`}>
+                              {liveResult.qualityIsGood ? 'Good' : 'Retake'}
+                            </span>
+                          </div>
+                          <div className="v">
+                            {liveResult.qualityIsGood ? 'Good quality' : 'Bad quality'}
+                          </div>
+                          <div className="bar">
+                            <i style={{ width: animateBars ? `${qualityPct}%` : '0%' }} />
+                          </div>
+                          <div className="c">Confidence {qualityPct}%</div>
+                        </div>
+
+                        {liveResult.qualityIsGood && drConf !== null ? (
+                          <div className="card">
+                            <div className="card-top">
+                              <div className="k">Task 2: Diabetic Retinopathy (DR)</div>
+                              <span
+                                className={`status-pill ${
+                                  drIsPositive
+                                    ? liveResult.rdrPositive
+                                      ? 'pos'
+                                      : 'warn'
+                                    : 'neg'
+                                }`}
+                              >
+                                {drIsPositive ? 'Positive' : 'Negative'}
+                              </span>
+                            </div>
+                            <div className="v">{drIsPositive ? 'DR Positive' : 'DR Negative'}</div>
+                            <div className="detail-meta">
+                              <div>
+                                <strong>Class:</strong>{' '}
+                                {liveResult.drClass !== null && liveResult.drClass !== undefined
+                                  ? `Class ${liveResult.drClass} — ${liveResult.drClassLabel ?? ''}`
+                                  : liveResult.rdrPositive
+                                    ? 'Referable DR'
+                                    : 'Non-referable'}
+                              </div>
+                              <div>
+                                <strong>Severity:</strong>{' '}
+                                {liveResult.drSeverity ??
+                                  (liveResult.rdrPositive ? 'Referable (Moderate+)' : 'None (Normal)')}
+                              </div>
+                            </div>
+                            <div className="bar">
+                              <i
+                                style={{
+                                  width: animateBars ? `${Math.round(drConf * 100)}%` : '0%',
+                                }}
+                              />
+                            </div>
+                            <div className="c">
+                              {liveResult.rdrPositive
+                                ? `Referable DR probability: ${formatPercent(liveResult.rdrProb ?? 0)}`
+                                : `Non-referable probability: ${formatPercent(1 - (liveResult.rdrProb ?? 0))}`}
+                            </div>
+                          </div>
+                        ) : (
+                          <MetricCard title="Task 2: Diabetic Retinopathy (DR)" metric={null} animateBars={animateBars} />
+                        )}
+
+                        {liveResult.qualityIsGood && dmeConf !== null ? (
+                          <div className="card">
+                            <div className="card-top">
+                              <div className="k">Task 3: Diabetic Macular Edema (DME)</div>
+                              <span className={`status-pill ${liveResult.dmePositive ? 'pos' : 'neg'}`}>
+                                {liveResult.dmePositive ? 'Positive' : 'Negative'}
+                              </span>
+                            </div>
+                            <div className="v">
+                              {liveResult.dmePositive ? 'DME Positive' : 'DME Negative'}
+                            </div>
+                            <div className="detail-meta">
+                              <div>
+                                <strong>Status:</strong>{' '}
+                                {liveResult.dmePositive
+                                  ? 'Macular edema detected'
+                                  : 'No macular edema detected'}
+                              </div>
+                            </div>
+                            <div className="bar">
+                              <i
+                                style={{
+                                  width: animateBars ? `${Math.round(dmeConf * 100)}%` : '0%',
+                                }}
+                              />
+                            </div>
+                            <div className="c">
+                              {liveResult.dmePositive
+                                ? `DME probability: ${formatPercent(liveResult.dmeProb ?? 0)}`
+                                : `No-DME confidence: ${formatPercent(1 - (liveResult.dmeProb ?? 0))}`}
+                            </div>
+                          </div>
+                        ) : (
+                          <MetricCard title="Task 3: Diabetic Macular Edema (DME)" metric={null} animateBars={animateBars} />
+                        )}
                       </>
                     ) : (
                       <>
@@ -702,9 +762,47 @@ export function ScreeningSection() {
                     )}
                   </div>
 
+                  {severityEntries.length > 0 && (
+                    <div className="card" style={{ marginTop: '20px' }}>
+                      <h2>
+                        DR Severity Stage Breakdown
+                        {liveResult.drStagingSource ? ` (${liveResult.drStagingSource})` : ''}
+                      </h2>
+                      <div className="prob-list">
+                        {severityEntries.map(([classKey, prob]) => {
+                          const isPredicted = Number(classKey) === liveResult.drClass;
+                          const stage = DR_SEVERITY_STAGES[classKey];
+                          return (
+                            <div
+                              key={classKey}
+                              className={`prob-row${isPredicted ? ' active' : ''}`}
+                            >
+                              <div className="prob-name">
+                                Class {classKey}: {stage?.label ?? `Class ${classKey}`}
+                                {stage && <small>({stage.severity})</small>}
+                              </div>
+                              <div className="bar">
+                                <i
+                                  style={{
+                                    width: animateBars ? `${Math.max(0, Math.min(100, prob * 100))}%` : '0%',
+                                  }}
+                                />
+                              </div>
+                              <div className="prob-pct">{formatPercent(prob)}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {probabilityEntries.length > 0 && (
                     <div className="card" style={{ marginTop: '20px' }}>
-                      <h2>Class probabilities ({liveResult.analysisType})</h2>
+                      <h2>
+                        {liveResult.decision
+                          ? 'Pipeline Decision Probabilities'
+                          : `Class probabilities (${liveResult.analysisType})`}
+                      </h2>
                       <div className="prob-list">
                         {probabilityEntries.map(([classKey, prob]) => {
                           const isPredicted = Number(classKey) === liveResult.predictedClass;

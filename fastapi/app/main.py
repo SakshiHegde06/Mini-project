@@ -164,7 +164,8 @@ def create_app(custom_settings: Settings | None = None) -> FastAPI:
             max_bytes=active_settings.max_image_bytes,
         )
         validate_fundus_domain_only(rgb_image)
-        result = detailed_registry.predict(rgb_image)
+        model_registry: ModelRegistry = request.app.state.model_registry
+        result = detailed_registry.predict(rgb_image, model_registry=model_registry)
         return PredictionResponse(**result)
 
     @application.post("/predict/dme", response_model=PredictionResponse)

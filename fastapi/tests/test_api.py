@@ -186,6 +186,13 @@ def test_predict_detailed_pipeline_with_real_models():
         assert body["decision"] in {"Retake image", "Refer to specialist", "Normal"}
         assert body["quality_is_good"] in {True, False}
         assert 0.0 <= body["quality_good_prob"] <= 1.0
+        if body["quality_is_good"]:
+            assert body["dr_positive"] in {True, False}
+            assert body["dr_class"] in {0, 1, 2, 3, 4}
+            assert isinstance(body["dr_class_label"], str)
+            assert isinstance(body["dr_severity"], str)
+            assert set(body["dr_severity_probabilities"].keys()) == {"0", "1", "2", "3", "4"}
+            assert body["dme_positive"] in {True, False}
 
 
 def test_rejects_non_medical_and_cross_modality_images():

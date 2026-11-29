@@ -34,6 +34,12 @@ class PredictionResponse(BaseModel):
     quality_is_good: bool | None = None
     rdr_prob: float | None = None
     rdr_positive: bool | None = None
+    dr_positive: bool | None = None
+    dr_class: int | None = None
+    dr_class_label: str | None = None
+    dr_severity: str | None = None
+    dr_severity_probabilities: dict[str, float] | None = None
+    dr_staging_source: str | None = None
     dme_prob: float | None = None
     dme_positive: bool | None = None
 

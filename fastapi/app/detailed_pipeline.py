@@ -9,11 +9,13 @@ from __future__ import annotations
 import copy
 import logging
 from pathlib import Path
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
+import numpy as np
 from PIL import Image
 import torch
 import torch.nn as nn
+import torch.nn.functional as F
 
 from app.detailed_arch import (
     EfficientNetB0Binary,
@@ -26,8 +28,33 @@ from app.detailed_arch import (
 )
 from app.gradcam import _colorize_cam_rgba
 from app.model_loader import ModelNotLoadedError
+from app.preprocessing import _DR_TRANSFORM
+
+if TYPE_CHECKING:
+    from app.model_loader import ModelRegistry
 
 logger = logging.getLogger(__name__)
+
+# 5-class clinical DR severity table aligned with DeepDRiD grades 0..4
+DR_SEVERITY_GRADES: dict[int, tuple[str, str]] = {
+    0: ("No apparent DR", "None (Normal)"),
+    1: ("Mild NPDR", "Mild (Non-referable)"),
+    2: ("Moderate NPDR", "Moderate (Referable)"),
+    3: ("Severe NPDR", "Severe (Referable)"),
+    4: ("PDR", "Proliferative / Critical (Referable)"),
+}
+
+
+def _is_uwf_spectrum(rgb_image: Image.Image) -> bool:
+    """Detects dual-wavelength red+green Optos UWF imagery vs standard color fundus."""
+    sample = np.asarray(rgb_image.resize((112, 112)), dtype=np.float32) / 255.0
+    r, b = sample[:, :, 0], sample[:, :, 2]
+    fg = sample.max(axis=2) > 0.08
+    if int(fg.sum()) < 50:
+        return False
+    blue_fg_mean = float(b[fg].mean())
+    rb_ratio = float(r[fg].mean() / (blue_fg_mean + 1e-5))
+    return rb_ratio >= 3.0 and blue_fg_mean <= 0.12
 
 
 class DetailedPipelineRegistry:
@@ -151,7 +178,64 @@ class DetailedPipelineRegistry:
         _colorize_cam_rgba(cam_norm.cpu().numpy()).save(buf, format="PNG")
         return f"data:image/png;base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
 
-    def predict(self, rgb_image: Image.Image) -> dict:
+    def _stage_dr_severity(
+        self,
+        rgb_image: Image.Image,
+        rdr_positive: bool,
+        model_registry: ModelRegistry | None,
+    ) -> dict:
+        """
+        Determines 5-class DR grade (0..4) and severity label when Task 1 quality passes,
+        keeping the staged grade aligned with Task 2's Referable DR (>= Class 2) decision.
+        """
+        staging_model = None
+        staging_source = None
+        if model_registry is not None:
+            if _is_uwf_spectrum(rgb_image):
+                staging_model = model_registry.dr_uwf_model or model_registry.dr_model
+                staging_source = "DR_UWF" if model_registry.dr_uwf_model is not None else "DR"
+            else:
+                staging_model = model_registry.dr_model or model_registry.dr_uwf_model
+                staging_source = "DR" if model_registry.dr_model is not None else "DR_UWF"
+
+        if staging_model is None:
+            dr_class = 2 if rdr_positive else 0
+            label, severity = DR_SEVERITY_GRADES[dr_class]
+            return {
+                "dr_positive": rdr_positive,
+                "dr_class": dr_class,
+                "dr_class_label": label,
+                "dr_severity": severity,
+                "dr_severity_probabilities": None,
+                "dr_staging_source": None,
+            }
+
+        x_224 = _DR_TRANSFORM(rgb_image).unsqueeze(0).to(self.device)
+        logits = staging_model(x_224)
+        probs = F.softmax(logits, dim=1).squeeze(0).detach().cpu().tolist()
+        prob_map = {str(idx): round(float(p), 6) for idx, p in enumerate(probs)}
+
+        # Referable DR corresponds clinically to Moderate NPDR or worse (classes 2, 3, 4);
+        # Non-referable corresponds to No apparent DR (0) or Mild NPDR (1).
+        candidates = (2, 3, 4) if rdr_positive else (0, 1)
+        dr_class = max(candidates, key=lambda idx: probs[idx])
+        label, severity = DR_SEVERITY_GRADES[dr_class]
+        dr_positive = rdr_positive or (dr_class >= 1)
+
+        return {
+            "dr_positive": dr_positive,
+            "dr_class": dr_class,
+            "dr_class_label": label,
+            "dr_severity": severity,
+            "dr_severity_probabilities": prob_map,
+            "dr_staging_source": staging_source,
+        }
+
+    def predict(
+        self,
+        rgb_image: Image.Image,
+        model_registry: ModelRegistry | None = None,
+    ) -> dict:
         if not self.loaded:
             raise ModelNotLoadedError(self.error or "Detailed Design pipeline models are not loaded.")
 
@@ -178,6 +262,12 @@ class DetailedPipelineRegistry:
                     "quality_is_good": False,
                     "rdr_prob": None,
                     "rdr_positive": None,
+                    "dr_positive": None,
+                    "dr_class": None,
+                    "dr_class_label": None,
+                    "dr_severity": None,
+                    "dr_severity_probabilities": None,
+                    "dr_staging_source": None,
                     "dme_prob": None,
                     "dme_positive": None,
                     "gradcam_layer": "quality_gate",
@@ -214,6 +304,7 @@ class DetailedPipelineRegistry:
 
             rdr_prob = float(sum(fold_probs) / len(fold_probs))
             rdr_positive = rdr_prob >= 0.5
+            dr_stage = self._stage_dr_severity(rgb_image, rdr_positive, model_registry)
 
             # Task 3: DME (Task 2 initialized weights + 4-view TTA on ML-EfficientNet-B0)
             p_t3_eff = float(torch.sigmoid(self.t3_eff.forward_from_features(feat_eff)).item())
@@ -236,15 +327,26 @@ class DetailedPipelineRegistry:
             predicted_class = 1
             findings = []
             if rdr_positive:
-                findings.append("Referable DR")
+                findings.append(
+                    f"DR Positive - Class {dr_stage['dr_class']} ({dr_stage['dr_class_label']})"
+                )
+            elif dr_stage["dr_positive"]:
+                findings.append(
+                    f"DR Mild - Class {dr_stage['dr_class']} ({dr_stage['dr_class_label']})"
+                )
             if dme_positive:
-                findings.append("DME")
-            predicted_label = f"Refer to specialist ({' + '.join(findings)})"
+                findings.append("DME Positive")
+            predicted_label = f"Refer to specialist ({' | '.join(findings)})"
             confidence = max(rdr_prob if rdr_positive else 0.0, dme_prob if dme_positive else 0.0)
         else:
             decision = "Normal"
             predicted_class = 0
-            predicted_label = "Normal (No RDR or DME)"
+            if dr_stage["dr_positive"]:
+                predicted_label = (
+                    f"Non-referable (DR Class {dr_stage['dr_class']}: {dr_stage['dr_class_label']} | DME Negative)"
+                )
+            else:
+                predicted_label = "Normal (DR Negative | DME Negative)"
             confidence = min(1.0 - rdr_prob, 1.0 - dme_prob)
 
         return {
@@ -258,6 +360,7 @@ class DetailedPipelineRegistry:
             "quality_is_good": True,
             "rdr_prob": round(rdr_prob, 6),
             "rdr_positive": rdr_positive,
+            **dr_stage,
             "dme_prob": round(dme_prob, 6),
             "dme_positive": dme_positive,
             "gradcam_layer": "ResNet18 layer4[-1]",

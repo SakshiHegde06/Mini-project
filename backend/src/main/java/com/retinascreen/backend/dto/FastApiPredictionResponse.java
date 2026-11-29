@@ -57,6 +57,24 @@ public class FastApiPredictionResponse {
     @JsonAlias({"rdr_positive"})
     private Boolean rdrPositive;
 
+    @JsonAlias({"dr_positive"})
+    private Boolean drPositive;
+
+    @JsonAlias({"dr_class"})
+    private Integer drClass;
+
+    @JsonAlias({"dr_class_label"})
+    private String drClassLabel;
+
+    @JsonAlias({"dr_severity"})
+    private String drSeverity;
+
+    @JsonAlias({"dr_severity_probabilities"})
+    private Map<String, Double> drSeverityProbabilities;
+
+    @JsonAlias({"dr_staging_source"})
+    private String drStagingSource;
+
     @JsonAlias({"dme_prob"})
     private Double dmeProb;
 

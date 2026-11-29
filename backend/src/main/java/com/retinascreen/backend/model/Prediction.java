@@ -40,4 +40,18 @@ public class Prediction {
     private LocalDateTime predictionDate;
 
     private String imagePath;
+
+    private String decision;
+    private Double qualityGoodProb;
+    private Boolean qualityIsGood;
+    private Double rdrProb;
+    private Boolean rdrPositive;
+    private Boolean drPositive;
+    private Integer drClass;
+    private String drClassLabel;
+    private String drSeverity;
+    private Map<String, Double> drSeverityProbabilities;
+    private String drStagingSource;
+    private Double dmeProb;
+    private Boolean dmePositive;
 }
