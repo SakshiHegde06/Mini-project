@@ -6,7 +6,7 @@ spring:
     name: retinascreen-backend
   data:
     mongodb:
-      uri: ${MONGODB_URI:mongodb://localhost:27017/retinascreen}
+      uri: ${MONGODB_URI:mongodb+srv://sharanyacs24_db_user:fxyggTsJkywyE3Xu@retinascreencluster.pexmpyg.mongodb.net/retinascreen?retryWrites=true&w=majority}
   servlet:
     multipart:
       enabled: true
